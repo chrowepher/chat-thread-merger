@@ -21,6 +21,7 @@ import { publishNotionSummary } from './output/integrations/notion.js';
 import { syncTodoistTasks } from './output/integrations/todoist.js';
 import { loadBookmarkFolderEntries } from './bookmarks.js';
 import type { BookmarkEntry, BookmarkLoadOptions } from './bookmarks.js';
+import { buildTabGraph, renderTabTree } from './tabGraph.js';
 import type {
   BrowserConversation,
   MergeDecision,
@@ -83,6 +84,8 @@ interface CliOptions {
   bookmarkKeepTabs?: boolean;
   openaiResponsePath?: string;
   chatgptPayloadPath?: string;
+  tabGraph?: boolean;
+  tabGraphJson?: string;
 }
 
 const program = new Command();
@@ -351,6 +354,14 @@ program
     '--save-snapshot <path>',
     'Write the collected conversation data to a JSON file for reuse.',
   )
+  .option(
+    '--tab-graph',
+    'Generate a tab graph/tree summary instead of running the merge.',
+  )
+  .option(
+    '--tab-graph-json <path>',
+    'Write the tab graph (nodes + edges) to this JSON file.',
+  )
   .option('--model <model>', 'OpenAI model to use', 'gpt-4.1-mini')
   .option(
     '--max-branch-highlights <count>',
@@ -534,6 +545,8 @@ program
       bookmarkKeepTabs = false,
       openaiResponsePath,
       chatgptPayloadPath,
+      tabGraph = false,
+      tabGraphJson,
     } = options;
 
     const includePatterns = ensureArray(options.include);
@@ -541,7 +554,8 @@ program
       ? includePatterns.map((pattern) => new RegExp(pattern, 'i'))
       : undefined;
     const bookmarkFolders = ensureArray(bookmarkFolder);
-    const branchLimit = PILOT_BRANCH_LIMIT;
+    const tabGraphEnabled = Boolean(tabGraph || tabGraphJson);
+    const branchLimit = tabGraphEnabled ? undefined : PILOT_BRANCH_LIMIT;
     const highlightPreferenceRaw =
       typeof maxBranchHighlights === 'number' && Number.isFinite(maxBranchHighlights)
         ? Math.trunc(maxBranchHighlights)
@@ -592,7 +606,7 @@ program
             console.log(`Wrote bookmark cache to ${resolvedCache}`);
           }
         }
-        if (branchLimit > 0 && bookmarkEntries.length > branchLimit) {
+        if (branchLimit && branchLimit > 0 && bookmarkEntries.length > branchLimit) {
           console.log(
             `Limiting bookmark-driven merges to ${branchLimit} threads (loaded ${bookmarkEntries.length}).`,
           );
@@ -711,7 +725,7 @@ program
       branches = await collectChatGPTConversations(collectorOptions);
     }
 
-    if (branchLimit > 0 && branches.length > branchLimit) {
+    if (branchLimit && branchLimit > 0 && branches.length > branchLimit) {
       console.log(
         `Temporarily merging only the first ${branchLimit} threads (collected ${branches.length}).`,
       );
@@ -744,6 +758,22 @@ program
       );
       // TODO: Plug in experimental merge/combination pattern simulations even in dry-run mode
       // (e.g., run multiple strategy prompts without committing to a final summary) so we can compare approaches.
+      return;
+    }
+
+    if (tabGraphEnabled) {
+      const graph = buildTabGraph(branches);
+      console.log('Tab graph (clustered by early prompts/titles):');
+      console.log(renderTabTree(graph));
+
+      if (tabGraphJson) {
+        const resolvedPath = path.resolve(tabGraphJson);
+        await fs.mkdir(path.dirname(resolvedPath), { recursive: true });
+        await fs.writeFile(resolvedPath, JSON.stringify(graph, null, 2), 'utf-8');
+        if (verbose) {
+          console.log(`Wrote tab graph JSON to ${resolvedPath}`);
+        }
+      }
       return;
     }
 
