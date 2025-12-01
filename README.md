@@ -36,6 +36,14 @@ $env:OPENAI_API_KEY = "sk-..."
 npm start -- --verbose --save-snapshot snapshots/latest.json
 ```
 
+Want to sort your open ChatGPT tabs instead of merging them? Switch to the tab-graph mode:
+
+```bash
+npm start -- --tab-graph --tab-graph-json snapshots/tab-graph.json
+```
+
+The command prints a tree grouped by the earliest user prompt/title and writes a JSON graph (nodes, edges, clusters) you can feed into other visualizers.
+
 The CLI prints a summary, the recombined path, the merge decisions, and optional follow-up ideas.
 
 > **Pilot note:** For the current integration pass the merger only processes the first two harvested threads (regardless of how many tabs, bookmarks, or snapshot branches are available). Reorder tabs/bookmarks to control which pair gets merged.
@@ -57,6 +65,8 @@ The CLI prints a summary, the recombined path, the merge decisions, and optional
 | `--include <regex>` | Limit collection to URLs matching the regex (repeatable). |
 | `--from-file <path>` | Skip Chrome; load a saved JSON snapshot instead. |
 | `--save-snapshot <path>` | Persist the harvested tabs for later re-runs (pairs well with `--dry-run`). |
+| `--tab-graph` | Skip merging and emit a tree/graph overview of your ChatGPT tabs. |
+| `--tab-graph-json <path>` | Persist the tab graph (nodes, edges, clusters) to JSON for visualization elsewhere. |
 | `--model <name>` | OpenAI model to call (`gpt-4.1-mini` default). |
 | `--provider <name>` | Provider preset (`openai`, `openrouter`, or `custom`), tweaking base URLs + auth env vars. |
 | `--api-base <url>` | Override the OpenAI-compatible base URL (useful for self-hosted proxies). |
